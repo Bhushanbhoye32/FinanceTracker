@@ -110,5 +110,20 @@ public class DatabaseService : IAsyncDisposable
         await seedBudgets.ExecuteNonQueryAsync();
     }
 
+    public async Task<(bool Ok, string Detail)> CheckHealthAsync()
+    {
+        try
+        {
+            await using var conn = await DataSource.OpenConnectionAsync();
+            await using var cmd = new NpgsqlCommand("select count(*) from demo.users;", conn);
+            var count = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+            return (true, $"Connected (demo.users count: {count})");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
     public ValueTask DisposeAsync() => DataSource.DisposeAsync();
 }

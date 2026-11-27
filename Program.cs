@@ -95,7 +95,31 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }));
+app.MapGet("/health", async (IServiceProvider sp) =>
+{
+    try
+    {
+        var db = sp.GetRequiredService<DatabaseService>();
+        var (ok, detail) = await db.CheckHealthAsync();
+        return Results.Ok(new
+        {
+            status = ok ? "healthy" : "degraded",
+            database = ok ? "connected" : "error",
+            detail,
+            timestamp = DateTime.UtcNow
+        });
+    }
+    catch (Exception ex)
+    {
+        return Results.Ok(new
+        {
+            status = "degraded",
+            database = "not_configured",
+            detail = ex.Message,
+            timestamp = DateTime.UtcNow
+        });
+    }
+});
 
 app.MapControllers();
 
