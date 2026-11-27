@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinanceTracker — Personal Finance & Budgets</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Auth View -->
+  <div id="auth-view" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="brand-logo">$</div>
+        <div>
+          <h1>FinanceTracker</h1>
+          <p class="muted">Track income, expenses & monthly budgets</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="tab-btn active" type="button">Sign In</button>
+        <button id="tab-register" class="tab-btn" type="button">Create Account</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label>
+          <span>Email</span>
+          <input type="email" id="login-email" placeholder="you@example.com" required />
+        </label>
+        <label>
+          <span>Password</span>
+          <input type="password" id="login-password" placeholder="••••••••" required />
+        </label>
+        <button type="submit" class="btn btn-primary full-width">Sign In</button>
+
+        <div class="demo-box">
+          <span class="muted">Quick test accounts:</span>
+          <div class="demo-actions">
+            <button type="button" id="btn-demo-user" class="btn btn-outline btn-sm">Fill Demo User</button>
+            <button type="button" id="btn-demo-admin" class="btn btn-outline btn-sm">Fill Admin</button>
+          </div>
+        </div>
+      </form>
+
+      <form id="register-form" class="auth-form hidden">
+        <label>
+          <span>Full Name</span>
+          <input type="text" id="reg-name" placeholder="Alex Morgan" required />
+        </label>
+        <label>
+          <span>Email</span>
+          <input type="email" id="reg-email" placeholder="alex@example.com" required />
+        </label>
+        <label>
+          <span>Password (min 6 chars)</span>
+          <input type="password" id="reg-password" minlength="6" placeholder="••••••••" required />
+        </label>
+        <label>
+          <span>Currency</span>
+          <select id="reg-currency">
+            <option value="USD">USD ($)</option>
+            <option value="INR">INR (₹)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="GBP">GBP (£)</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary full-width">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">$</div>
+        <span>FinanceTracker</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-page="dashboard">Dashboard</button>
+        <button class="nav-item" data-page="transactions">Transactions</button>
+        <button class="nav-item" data-page="budgets">Budgets</button>
+        <button class="nav-item" data-page="categories">Categories</button>
+        <button class="nav-item" data-page="profile">Profile</button>
+        <button class="nav-item hidden" id="nav-admin" data-page="admin">Admin</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/swagger" target="_blank" class="nav-link">API Docs (Swagger)</a>
+        <div class="user-pill">
+          <div id="user-name-label" class="user-name">User</div>
+          <div id="user-role-label" class="user-role">User</div>
+        </div>
+        <button id="btn-logout" class="btn btn-outline full-width btn-sm">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Dashboard Page -->
+      <section id="page-dashboard" class="page">
+        <div class="page-header">
+          <div>
+            <h2>Dashboard</h2>
+            <p class="muted">Overview of your cash flow and spending</p>
+          </div>
+          <div class="header-actions">
+            <input type="month" id="dash-month" />
+            <button id="btn-dash-all" class="btn btn-outline btn-sm" type="button">All Time</button>
+            <button id="btn-quick-add" class="btn btn-primary" type="button">+ Add Transaction</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Total Income</span>
+            <strong id="kpi-income" class="kpi-value text-green">$0.00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Expenses</span>
+            <strong id="kpi-expenses" class="kpi-value text-red">$0.00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Net Balance</span>
+            <strong id="kpi-balance" class="kpi-value">$0.00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Savings Rate</span>
+            <strong id="kpi-savings" class="kpi-value">0%</strong>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>Expenses by Category</h3>
+            <div id="category-breakdown" class="breakdown-list"></div>
+          </div>
+          <div class="card">
+            <h3>Recent Transactions</h3>
+            <div id="recent-transactions" class="recent-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Transactions Page -->
+      <section id="page-transactions" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Transactions</h2>
+            <p class="muted">Manage your income and expenses</p>
+          </div>
+          <button id="btn-add-tx" class="btn btn-primary" type="button">+ Add Transaction</button>
+        </div>
+
+        <div class="card filter-bar">
+          <input type="text" id="tx-search" placeholder="Search title or notes..." />
+          <select id="tx-filter-type">
+            <option value="">All Types</option>
+            <option value="Income">Income</option>
+            <option value="Expense">Expense</option>
+          </select>
+          <select id="tx-filter-category">
+            <option value="">All Categories</option>
+          </select>
+          <input type="month" id="tx-filter-month" />
+          <button id="btn-tx-reset" class="btn btn-outline btn-sm" type="button">Reset</button>
+        </div>
+
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th class="right">Amount</th>
+                <th class="right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tx-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Budgets Page -->
+      <section id="page-budgets" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Monthly Budgets</h2>
+            <p class="muted">Set spending limits per category</p>
+          </div>
+          <input type="month" id="budget-month" />
+        </div>
+
+        <div class="card">
+          <h3>Set Category Budget</h3>
+          <form id="budget-form" class="inline-form">
+            <select id="budget-category" required></select>
+            <input type="number" id="budget-limit" step="0.01" min="1" placeholder="Monthly limit" required />
+            <button type="submit" class="btn btn-primary">Save Budget</button>
+          </form>
+        </div>
+
+        <div id="budgets-grid" class="budgets-grid"></div>
+      </section>
+
+      <!-- Categories Page -->
+      <section id="page-categories" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Categories</h2>
+            <p class="muted">System defaults and your custom categories</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Add Custom Category</h3>
+          <form id="category-form" class="inline-form">
+            <input type="text" id="cat-name" placeholder="Category name" maxlength="50" required />
+            <select id="cat-type">
+              <option value="Expense">Expense</option>
+              <option value="Income">Income</option>
+            </select>
+            <input type="color" id="cat-color" value="#6366f1" title="Color" />
+            <button type="submit" class="btn btn-primary">Add Category</button>
+          </form>
+        </div>
+
+        <div id="categories-grid" class="categories-grid"></div>
+      </section>
+
+      <!-- Profile Page -->
+      <section id="page-profile" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Profile & Preferences</h2>
+            <p class="muted">Manage your account settings</p>
+          </div>
+        </div>
+
+        <div class="card narrow-card">
+          <form id="profile-form" class="auth-form">
+            <label>
+              <span>Full Name</span>
+              <input type="text" id="prof-name" required />
+            </label>
+            <label>
+              <span>Email</span>
+              <input type="email" id="prof-email" disabled />
+            </label>
+            <label>
+              <span>Role</span>
+              <input type="text" id="prof-role" disabled />
+            </label>
+            <label>
+              <span>Display Currency</span>
+              <select id="prof-currency">
+                <option value="USD">USD ($)</option>
+                <option value="INR">INR (₹)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Admin Page -->
+      <section id="page-admin" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Admin — Registered Users</h2>
+            <p class="muted">Role-protected endpoint (`/api/admin/users`)</p>
+          </div>
+        </div>
+
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Currency</th>
+                <th class="right">Transactions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Transaction Modal -->
+  <div id="tx-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tx-modal-title">Add Transaction</h3>
+        <button id="btn-close-modal" class="btn-icon" type="button">&times;</button>
+      </div>
+      <form id="tx-form" class="auth-form">
+        <input type="hidden" id="tx-id" />
+        <label>
+          <span>Title</span>
+          <input type="text" id="tx-title" maxlength="100" required />
+        </label>
+        <div class="two-col-inputs">
+          <label>
+            <span>Type</span>
+            <select id="tx-type">
+              <option value="Expense">Expense</option>
+              <option value="Income">Income</option>
+            </select>
+          </label>
+          <label>
+            <span>Amount</span>
+            <input type="number" id="tx-amount" step="0.01" min="0.01" required />
+          </label>
+        </div>
+        <div class="two-col-inputs">
+          <label>
+            <span>Category</span>
+            <select id="tx-category" required></select>
+          </label>
+          <label>
+            <span>Date</span>
+            <input type="date" id="tx-date" required />
+          </label>
+        </div>
+        <label>
+          <span>Notes (optional)</span>
+          <input type="text" id="tx-notes" maxlength="500" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-modal" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

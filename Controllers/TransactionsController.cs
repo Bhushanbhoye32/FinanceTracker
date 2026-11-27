@@ -1,58 +1,64 @@
 using FinanceTracker.Models;
 using FinanceTracker.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FinanceTracker.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class TransactionsController : ControllerBase
 {
-    private readonly ITransactionService _service;
+    private readonly FinanceRepository _repo;
 
-    public TransactionsController(ITransactionService service)
+    public TransactionsController(FinanceRepository repo)
     {
-        _service = service;
+        _repo = repo;
     }
 
     [HttpGet]
-    public ActionResult<IReadOnlyList<Transaction>> GetAll(
+    public async Task<ActionResult<IReadOnlyList<Transaction>>> GetAll(
         [FromQuery] TransactionType? type = null,
-        [FromQuery] string? category = null)
+        [FromQuery] string? category = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? month = null)
     {
-        return Ok(_service.GetAll(type, category));
+        var items = await _repo.GetTransactionsAsync(this.GetUserId(), type, category, search, month);
+        return Ok(items);
     }
 
     [HttpGet("{id:guid}")]
-    public ActionResult<Transaction> GetById(Guid id)
+    public async Task<ActionResult<Transaction>> GetById(Guid id)
     {
-        var transaction = _service.GetById(id);
+        var transaction = await _repo.GetTransactionByIdAsync(this.GetUserId(), id);
         return transaction is null ? NotFound() : Ok(transaction);
     }
 
     [HttpGet("summary")]
-    public ActionResult<FinanceSummary> GetSummary()
+    public async Task<ActionResult<FinanceSummary>> GetSummary([FromQuery] string? month = null)
     {
-        return Ok(_service.GetSummary());
+        var summary = await _repo.GetSummaryAsync(this.GetUserId(), month);
+        return Ok(summary);
     }
 
     [HttpPost]
-    public ActionResult<Transaction> Create([FromBody] CreateTransactionRequest request)
+    public async Task<ActionResult<Transaction>> Create([FromBody] CreateTransactionRequest request)
     {
-        var created = _service.Create(request);
+        var created = await _repo.CreateTransactionAsync(this.GetUserId(), request);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:guid}")]
-    public ActionResult<Transaction> Update(Guid id, [FromBody] UpdateTransactionRequest request)
+    public async Task<ActionResult<Transaction>> Update(Guid id, [FromBody] UpdateTransactionRequest request)
     {
-        var updated = _service.Update(id, request);
+        var updated = await _repo.UpdateTransactionAsync(this.GetUserId(), id, request);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id)
+    public async Task<IActionResult> Delete(Guid id)
     {
-        return _service.Delete(id) ? NoContent() : NotFound();
+        return await _repo.DeleteTransactionAsync(this.GetUserId(), id) ? NoContent() : NotFound();
     }
 }

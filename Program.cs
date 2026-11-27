@@ -1,11 +1,41 @@
+using System.Text;
 using System.Text.Json.Serialization;
 using FinanceTracker.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Bind to Render's PORT environment variable (defaults to 10000)
 var port = Environment.GetEnvironmentVariable("PORT") ?? "10000";
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+builder.Services.AddSingleton<DatabaseService>();
+builder.Services.AddSingleton<PasswordService>();
+builder.Services.AddSingleton<JwtService>();
+builder.Services.AddScoped<FinanceRepository>();
+
+var signingKey = JwtService.ResolveSigningKey(builder.Configuration);
+var issuer = builder.Configuration["Jwt:Issuer"] ?? "FinanceTracker";
+var audience = builder.Configuration["Jwt:Audience"] ?? "FinanceTrackerUsers";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = issuer,
+            ValidAudience = audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -14,34 +44,56 @@ builder.Services.AddControllers()
     });
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-builder.Services.AddSingleton<ITransactionService, InMemoryTransactionService>();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "FinanceTracker API", Version = "v1" });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter your JWT token."
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 var app = builder.Build();
 
-// Enable Swagger in all environments so the hosted API can be tested easily
+// Seed initial demo/admin users, sample transactions, and budgets on startup
+using (var scope = app.Services.CreateScope())
+{
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseService>();
+        var passwords = scope.ServiceProvider.GetRequiredService<PasswordService>();
+        await db.SeedDemoDataAsync(passwords);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Database initialization/seeding failed.");
+    }
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseAuthorization();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
-// Root and health check endpoints for Render
-app.MapGet("/", () => Results.Ok(new
-{
-    service = "FinanceTracker API",
-    status = "running",
-    docs = "/swagger",
-    endpoints = new[]
-    {
-        "GET /health",
-        "GET /api/transactions",
-        "GET /api/transactions/{id}",
-        "POST /api/transactions",
-        "PUT /api/transactions/{id}",
-        "DELETE /api/transactions/{id}",
-        "GET /api/transactions/summary"
-    }
-}));
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }));
 

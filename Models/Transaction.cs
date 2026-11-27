@@ -11,6 +11,7 @@ public enum TransactionType
 public class Transaction
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public string Title { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public TransactionType Type { get; set; }
@@ -68,6 +69,8 @@ public class FinanceSummary
     public decimal TotalIncome { get; set; }
     public decimal TotalExpenses { get; set; }
     public decimal Balance { get; set; }
+    public decimal SavingsRate { get; set; }
     public int TransactionCount { get; set; }
-    public Dictionary<string, decimal> ByCategory { get; set; } = new();
+    public Dictionary<string, decimal> ExpensesByCategory { get; set; } = new();
+    public Dictionary<string, decimal> IncomeByCategory { get; set; } = new();
 }
