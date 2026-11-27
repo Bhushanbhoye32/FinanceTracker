@@ -1,5 +1,7 @@
+using System.Text;
 using FinanceTracker.Models;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace FinanceTracker.Services;
 
@@ -118,21 +120,41 @@ public class FinanceRepository
         string? month = null)
     {
         await using var conn = await _db.DataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand(@"
+
+        var sql = new StringBuilder(@"
             select id, user_id, title, amount, type, category, transaction_date, notes
             from demo.transactions
-            where user_id = @userId
-              and (@type is null or type = @type)
-              and (@category is null or lower(category) = lower(@category))
-              and (@search is null or title ilike '%' || @search || '%' or coalesce(notes, '') ilike '%' || @search || '%')
-              and (@month is null or to_char(transaction_date at time zone 'UTC', 'YYYY-MM') = @month)
-            order by transaction_date desc;", conn);
+            where user_id = @userId");
 
+        await using var cmd = new NpgsqlCommand { Connection = conn };
         cmd.Parameters.AddWithValue("userId", userId);
-        cmd.Parameters.AddWithValue("type", (object?)type?.ToString() ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("category", string.IsNullOrWhiteSpace(category) ? DBNull.Value : category.Trim());
-        cmd.Parameters.AddWithValue("search", string.IsNullOrWhiteSpace(search) ? DBNull.Value : search.Trim());
-        cmd.Parameters.AddWithValue("month", string.IsNullOrWhiteSpace(month) ? DBNull.Value : month.Trim());
+
+        if (type.HasValue)
+        {
+            sql.Append(" and type = @type");
+            cmd.Parameters.AddWithValue("type", NpgsqlDbType.Text, type.Value.ToString());
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            sql.Append(" and lower(category) = lower(@category)");
+            cmd.Parameters.AddWithValue("category", NpgsqlDbType.Text, category.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            sql.Append(" and (title ilike '%' || @search || '%' or coalesce(notes, '') ilike '%' || @search || '%')");
+            cmd.Parameters.AddWithValue("search", NpgsqlDbType.Text, search.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(month))
+        {
+            sql.Append(" and to_char(transaction_date at time zone 'UTC', 'YYYY-MM') = @month");
+            cmd.Parameters.AddWithValue("month", NpgsqlDbType.Text, month.Trim());
+        }
+
+        sql.Append(" order by transaction_date desc;");
+        cmd.CommandText = sql.ToString();
 
         var results = new List<Transaction>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -171,8 +193,9 @@ public class FinanceRepository
         cmd.Parameters.AddWithValue("amount", req.Amount);
         cmd.Parameters.AddWithValue("type", req.Type.ToString());
         cmd.Parameters.AddWithValue("category", req.Category.Trim());
-        cmd.Parameters.AddWithValue("txDate", req.Date?.ToUniversalTime() ?? DateTime.UtcNow);
-        cmd.Parameters.AddWithValue("notes", string.IsNullOrWhiteSpace(req.Notes) ? DBNull.Value : req.Notes.Trim());
+        cmd.Parameters.AddWithValue("txDate", NpgsqlDbType.TimestampTz, req.Date?.ToUniversalTime() ?? DateTime.UtcNow);
+        cmd.Parameters.Add("notes", NpgsqlDbType.Text).Value =
+            string.IsNullOrWhiteSpace(req.Notes) ? DBNull.Value : req.Notes.Trim();
 
         await using var reader = await cmd.ExecuteReaderAsync();
         await reader.ReadAsync();
@@ -200,8 +223,10 @@ public class FinanceRepository
         cmd.Parameters.AddWithValue("amount", req.Amount);
         cmd.Parameters.AddWithValue("type", req.Type.ToString());
         cmd.Parameters.AddWithValue("category", req.Category.Trim());
-        cmd.Parameters.AddWithValue("txDate", (object?)req.Date?.ToUniversalTime() ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("notes", string.IsNullOrWhiteSpace(req.Notes) ? DBNull.Value : req.Notes.Trim());
+        cmd.Parameters.Add("txDate", NpgsqlDbType.TimestampTz).Value =
+            (object?)req.Date?.ToUniversalTime() ?? DBNull.Value;
+        cmd.Parameters.Add("notes", NpgsqlDbType.Text).Value =
+            string.IsNullOrWhiteSpace(req.Notes) ? DBNull.Value : req.Notes.Trim();
 
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? ReadTransaction(reader) : null;

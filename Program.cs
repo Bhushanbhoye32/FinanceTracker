@@ -70,6 +70,28 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Global exception handler: logs full error to Render logs and returns JSON error
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        if (feature?.Error is not null)
+        {
+            var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+            logger.LogError(feature.Error, "Unhandled exception on {Method} {Path}",
+                context.Request.Method, context.Request.Path);
+        }
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = feature?.Error?.Message ?? "An unexpected server error occurred."
+        });
+    });
+});
+
 // Seed initial demo/admin users, sample transactions, and budgets on startup
 using (var scope = app.Services.CreateScope())
 {
