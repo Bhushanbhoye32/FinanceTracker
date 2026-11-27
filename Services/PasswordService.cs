@@ -30,7 +30,7 @@ public class PasswordService
             var actualKey = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, expectedKey.Length);
             return CryptographicOperations.FixedTimeEquals(actualKey, expectedKey);
         }
-        catch FormatException
+        catch (FormatException)
         {
             return false;
         }
