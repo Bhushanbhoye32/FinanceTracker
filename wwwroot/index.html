@@ -84,6 +84,7 @@
       <nav class="sidebar-nav">
         <button class="nav-item active" data-page="dashboard">Dashboard</button>
         <button class="nav-item" data-page="transactions">Transactions</button>
+        <button class="nav-item" data-page="calculator">Custom Calculator</button>
         <button class="nav-item" data-page="budgets">Budgets</button>
         <button class="nav-item" data-page="categories">Categories</button>
         <button class="nav-item" data-page="profile">Profile</button>
@@ -184,6 +185,105 @@
             </thead>
             <tbody id="tx-table-body"></tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- Custom Calculator Page -->
+      <section id="page-calculator" class="page hidden">
+        <div class="page-header">
+          <div>
+            <h2>Custom Allowance Calculator</h2>
+            <p class="muted">Plan your monthly salary, fixed bills & daily/weekly spending allowance</p>
+          </div>
+          <div class="header-actions">
+            <input type="month" id="calc-month" />
+            <span id="calc-days-badge" class="badge badge-glow">30 Days</span>
+            <button id="btn-save-calc" class="btn btn-primary" type="button">Save Plan</button>
+          </div>
+        </div>
+
+        <div class="calc-layout">
+          <!-- Left: Salary & Fixed Bills -->
+          <div class="card glass-card">
+            <h3>1. Monthly Salary & Fixed Bills</h3>
+
+            <label class="calc-salary-label">
+              <span>Monthly Salary</span>
+              <input type="number" id="calc-salary" min="0" step="0.01" placeholder="50000" />
+            </label>
+
+            <div class="preset-chips">
+              <span class="muted">Quick add:</span>
+              <button type="button" class="chip-btn" data-bill="Rent">+ Rent</button>
+              <button type="button" class="chip-btn" data-bill="SIP">+ SIP</button>
+              <button type="button" class="chip-btn" data-bill="Electricity">+ Electricity</button>
+              <button type="button" class="chip-btn" data-bill="Mobile Bill">+ Mobile</button>
+              <button type="button" class="chip-btn" data-bill="Groceries">+ Groceries</button>
+              <button type="button" class="chip-btn" data-bill="EMI">+ EMI</button>
+            </div>
+
+            <div id="calc-bills-list" class="calc-bills-list"></div>
+
+            <button type="button" id="btn-add-bill" class="btn btn-outline full-width">+ Add Custom Expense</button>
+          </div>
+
+          <!-- Right: Live Allowance Engine -->
+          <div class="calc-results-col">
+            <div class="card glass-card hero-calc-card">
+              <div class="calc-summary-strip">
+                <div>
+                  <span class="kpi-label">Total Fixed Bills</span>
+                  <strong id="calc-total-bills" class="calc-stat text-red">0</strong>
+                </div>
+                <div>
+                  <span class="kpi-label">Remaining Spendable</span>
+                  <strong id="calc-remaining" class="calc-stat text-green">0</strong>
+                </div>
+              </div>
+
+              <div class="progress-track calc-alloc-track">
+                <div id="calc-alloc-fill" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <div id="calc-alloc-caption" class="muted calc-alloc-caption">0% committed to fixed bills</div>
+
+              <div class="split-selector">
+                <span class="kpi-label">Split Remaining By:</span>
+                <div class="split-pills">
+                  <button type="button" class="split-pill active" data-days="1">Daily (1d)</button>
+                  <button type="button" class="split-pill" data-days="2">Every 2 Days</button>
+                  <button type="button" class="split-pill" data-days="7">Weekly</button>
+                  <div class="custom-days-wrap">
+                    <input type="number" id="calc-custom-days" min="1" max="31" value="1" />
+                    <span>days</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hero-allowance">
+                <span id="calc-hero-label" class="hero-label">Daily Expense Allowance</span>
+                <div id="calc-hero-value" class="hero-value">0.00</div>
+                <div id="calc-hero-formula" class="muted">Remaining / 30 days</div>
+              </div>
+            </div>
+
+            <div class="calc-compare-grid">
+              <div class="kpi-card glass-card">
+                <span class="kpi-label">Daily (1 day)</span>
+                <strong id="calc-cmp-daily" class="kpi-value text-cyan">0</strong>
+                <span id="calc-cmp-daily-sub" class="muted">÷ 30 days</span>
+              </div>
+              <div class="kpi-card glass-card">
+                <span class="kpi-label">Every 2 Days</span>
+                <strong id="calc-cmp-2day" class="kpi-value text-indigo">0</strong>
+                <span id="calc-cmp-2day-sub" class="muted">÷ 15 periods</span>
+              </div>
+              <div class="kpi-card glass-card">
+                <span class="kpi-label">Weekly</span>
+                <strong id="calc-cmp-weekly" class="kpi-value text-green">0</strong>
+                <span id="calc-cmp-weekly-sub" class="muted">÷ 4 weeks</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

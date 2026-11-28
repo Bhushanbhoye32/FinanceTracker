@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using FinanceTracker.Models;
 using Npgsql;
 using NpgsqlTypes;
@@ -416,6 +417,72 @@ public class FinanceRepository
         cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.AddWithValue("userId", userId);
         return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    // --- Custom Calculator ---
+
+    public async Task<CalculatorPlan?> GetCalculatorPlanAsync(Guid userId)
+    {
+        await using var conn = await _db.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(@"
+            select monthly_salary, month_year, split_days, bills_json::text
+            from demo.calculator_plans
+            where user_id = @userId
+            limit 1;", conn);
+        cmd.Parameters.AddWithValue("userId", userId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            return null;
+        }
+
+        var billsJson = reader.GetString(3);
+        var bills = JsonSerializer.Deserialize<List<CalculatorBillItem>>(billsJson) ?? new();
+
+        return new CalculatorPlan
+        {
+            MonthlySalary = reader.GetDecimal(0),
+            MonthYear = reader.GetString(1),
+            SplitDays = reader.GetInt32(2),
+            Bills = bills
+        };
+    }
+
+    public async Task<CalculatorPlan> SaveCalculatorPlanAsync(Guid userId, SaveCalculatorPlanRequest req)
+    {
+        var billsJson = JsonSerializer.Serialize(req.Bills ?? new List<CalculatorBillItem>());
+
+        await using var conn = await _db.DataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(@"
+            insert into demo.calculator_plans (user_id, monthly_salary, month_year, split_days, bills_json, updated_at)
+            values (@userId, @salary, @monthYear, @splitDays, @billsJson::jsonb, now())
+            on conflict (user_id)
+            do update set
+                monthly_salary = excluded.monthly_salary,
+                month_year = excluded.month_year,
+                split_days = excluded.split_days,
+                bills_json = excluded.bills_json,
+                updated_at = now()
+            returning monthly_salary, month_year, split_days, bills_json::text;", conn);
+
+        cmd.Parameters.AddWithValue("userId", userId);
+        cmd.Parameters.AddWithValue("salary", req.MonthlySalary);
+        cmd.Parameters.AddWithValue("monthYear", NpgsqlDbType.Text, req.MonthYear);
+        cmd.Parameters.AddWithValue("splitDays", req.SplitDays);
+        cmd.Parameters.AddWithValue("billsJson", NpgsqlDbType.Text, billsJson);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        var savedBills = JsonSerializer.Deserialize<List<CalculatorBillItem>>(reader.GetString(3)) ?? new();
+
+        return new CalculatorPlan
+        {
+            MonthlySalary = reader.GetDecimal(0),
+            MonthYear = reader.GetString(1),
+            SplitDays = reader.GetInt32(2),
+            Bills = savedBills
+        };
     }
 
     private static AppUser ReadUser(NpgsqlDataReader reader) => new()

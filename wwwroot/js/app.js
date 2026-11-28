@@ -2,7 +2,13 @@ const state = {
   token: localStorage.getItem('ft_token') || '',
   user: null,
   categories: [],
-  transactions: []
+  transactions: [],
+  calc: {
+    monthlySalary: 50000,
+    monthYear: new Date().toISOString().slice(0, 7),
+    splitDays: 1,
+    bills: []
+  }
 };
 
 const currentMonth = new Date().toISOString().slice(0, 7);
@@ -97,6 +103,7 @@ function switchPage(page) {
 
   if (page === 'dashboard') loadDashboard();
   if (page === 'transactions') loadTransactions();
+  if (page === 'calculator') loadCalculator();
   if (page === 'budgets') loadBudgets();
   if (page === 'categories') renderCategories();
   if (page === 'profile') loadProfile();
@@ -272,6 +279,121 @@ async function loadAdminUsers() {
       <td>${u.currency}</td>
       <td class="right">${u.transactionCount}</td>
     </tr>`).join('');
+}
+
+// --- Custom Calculator ---
+function getDaysInMonth(monthYear) {
+  const [y, m] = (monthYear || currentMonth).split('-').map(Number);
+  if (!y || !m) return 30;
+  return new Date(y, m, 0).getDate();
+}
+
+async function loadCalculator() {
+  try {
+    const plan = await api('/api/calculator');
+    state.calc = {
+      monthlySalary: Number(plan.monthlySalary) || 0,
+      monthYear: plan.monthYear || currentMonth,
+      splitDays: Number(plan.splitDays) || 1,
+      bills: Array.isArray(plan.bills) ? plan.bills.map(b => ({ name: b.name, amount: Number(b.amount) || 0 })) : []
+    };
+  } catch (err) {
+    showToast(err.message, true);
+  }
+
+  document.getElementById('calc-salary').value = state.calc.monthlySalary;
+  document.getElementById('calc-month').value = state.calc.monthYear;
+  document.getElementById('calc-custom-days').value = state.calc.splitDays;
+  syncSplitPills();
+  renderCalcBills();
+  updateCalcResults();
+}
+
+function syncSplitPills() {
+  const d = Number(state.calc.splitDays) || 1;
+  document.querySelectorAll('.split-pill').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.days) === d);
+  });
+}
+
+function renderCalcBills() {
+  const container = document.getElementById('calc-bills-list');
+  if (state.calc.bills.length === 0) {
+    container.innerHTML = '<p class="muted">No fixed bills added yet. Use quick-add or add a custom expense below.</p>';
+    return;
+  }
+
+  container.innerHTML = state.calc.bills.map((bill, idx) => `
+    <div class="calc-bill-row">
+      <input type="text" value="${bill.name.replace(/"/g, '&quot;')}" placeholder="Expense name"
+        oninput="updateCalcBill(${idx}, 'name', this.value)" />
+      <input type="number" min="0" step="0.01" value="${bill.amount}" placeholder="0.00"
+        oninput="updateCalcBill(${idx}, 'amount', this.value)" />
+      <button type="button" class="btn btn-danger btn-sm" onclick="removeCalcBill(${idx})">Remove</button>
+    </div>`).join('');
+}
+
+window.updateCalcBill = (idx, field, value) => {
+  if (!state.calc.bills[idx]) return;
+  state.calc.bills[idx][field] = field === 'amount' ? (parseFloat(value) || 0) : value;
+  updateCalcResults();
+};
+
+window.removeCalcBill = (idx) => {
+  state.calc.bills.splice(idx, 1);
+  renderCalcBills();
+  updateCalcResults();
+};
+
+function updateCalcResults() {
+  const salary = Number(state.calc.monthlySalary) || 0;
+  const totalBills = state.calc.bills.reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+  const remaining = salary - totalBills;
+  const daysInMonth = getDaysInMonth(state.calc.monthYear);
+  const weeksInMonth = Math.floor(daysInMonth / 7) || 4;
+  const splitDays = Math.max(1, Math.min(31, Number(state.calc.splitDays) || 1));
+
+  document.getElementById('calc-days-badge').textContent = `${daysInMonth} Days`;
+  document.getElementById('calc-total-bills').textContent = formatMoney(totalBills);
+
+  const remEl = document.getElementById('calc-remaining');
+  remEl.textContent = formatMoney(remaining);
+  remEl.className = `calc-stat ${remaining >= 0 ? 'text-green' : 'text-red'}`;
+
+  const pct = salary > 0 ? Math.min(100, Math.round((totalBills / salary) * 100)) : 0;
+  const fill = document.getElementById('calc-alloc-fill');
+  fill.style.width = `${pct}%`;
+  fill.className = `progress-fill ${pct >= 90 ? 'red' : pct >= 70 ? 'amber' : ''}`;
+  document.getElementById('calc-alloc-caption').textContent = `${pct}% of salary committed to fixed bills`;
+
+  let periods;
+  let label;
+  let formula;
+  if (splitDays === 7) {
+    periods = weeksInMonth;
+    label = 'Weekly Expense Allowance';
+    formula = `${formatMoney(remaining)} ÷ ${periods} weeks (in ${daysInMonth}-day month)`;
+  } else {
+    periods = daysInMonth / splitDays;
+    label = splitDays === 1 ? 'Daily Expense Allowance' : `Every ${splitDays} Days Allowance`;
+    const periodLabel = splitDays === 1 ? `${daysInMonth} days` : `${Number(periods.toFixed(2))} periods (${daysInMonth} ÷ ${splitDays})`;
+    formula = `${formatMoney(remaining)} ÷ ${periodLabel}`;
+  }
+
+  const heroAllowance = periods > 0 ? remaining / periods : 0;
+  document.getElementById('calc-hero-label').textContent = label;
+  document.getElementById('calc-hero-value').textContent = formatMoney(heroAllowance);
+  document.getElementById('calc-hero-formula').textContent = formula;
+
+  document.getElementById('calc-cmp-daily').textContent = formatMoney(remaining / daysInMonth);
+  document.getElementById('calc-cmp-daily-sub').textContent = `÷ ${daysInMonth} days`;
+
+  const twoDayPeriods = daysInMonth / 2;
+  document.getElementById('calc-cmp-2day').textContent = formatMoney(remaining / twoDayPeriods);
+  document.getElementById('calc-cmp-2day-sub').textContent = `÷ ${twoDayPeriods} periods`;
+
+  document.getElementById('calc-cmp-weekly').textContent = formatMoney(remaining / weeksInMonth);
+  document.getElementById('calc-cmp-weekly-sub').textContent = `÷ ${weeksInMonth} weeks`;
 }
 
 // --- Modal & Actions ---
@@ -489,6 +611,67 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     document.getElementById('user-name-label').textContent = state.user.fullName;
     document.getElementById('user-role-label').textContent = `${state.user.role} · ${state.user.currency}`;
     showToast('Profile updated');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+// Calculator Events
+document.getElementById('calc-salary').addEventListener('input', (e) => {
+  state.calc.monthlySalary = parseFloat(e.target.value) || 0;
+  updateCalcResults();
+});
+
+document.getElementById('calc-month').addEventListener('change', (e) => {
+  state.calc.monthYear = e.target.value || currentMonth;
+  updateCalcResults();
+});
+
+document.getElementById('btn-add-bill').addEventListener('click', () => {
+  state.calc.bills.push({ name: '', amount: 0 });
+  renderCalcBills();
+  updateCalcResults();
+});
+
+document.querySelectorAll('.chip-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.calc.bills.push({ name: btn.dataset.bill, amount: 0 });
+    renderCalcBills();
+    updateCalcResults();
+  });
+});
+
+document.querySelectorAll('.split-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.calc.splitDays = Number(btn.dataset.days) || 1;
+    document.getElementById('calc-custom-days').value = state.calc.splitDays;
+    syncSplitPills();
+    updateCalcResults();
+  });
+});
+
+document.getElementById('calc-custom-days').addEventListener('input', (e) => {
+  const val = Math.max(1, Math.min(31, parseInt(e.target.value, 10) || 1));
+  state.calc.splitDays = val;
+  syncSplitPills();
+  updateCalcResults();
+});
+
+document.getElementById('btn-save-calc').addEventListener('click', async () => {
+  try {
+    const cleanBills = state.calc.bills
+      .filter(b => b.name && b.name.trim().length > 0)
+      .map(b => ({ name: b.name.trim(), amount: Math.max(0, Number(b.amount) || 0) }));
+    await api('/api/calculator', {
+      method: 'PUT',
+      body: JSON.stringify({
+        monthlySalary: Math.max(0, Number(state.calc.monthlySalary) || 0),
+        monthYear: state.calc.monthYear || currentMonth,
+        splitDays: Math.max(1, Math.min(31, Number(state.calc.splitDays) || 1)),
+        bills: cleanBills
+      })
+    });
+    showToast('Calculator plan saved to database');
   } catch (err) {
     showToast(err.message, true);
   }
